@@ -37,7 +37,7 @@ class ReleaseTests(unittest.TestCase):
         good = meteor.build(self.root, self.output)
         source = self.sample / 'meteor-storm.asm'
         original = source.read_bytes()
-        source.write_bytes(b' invalid_opcode_198x\n' + original)
+        source.write_bytes(b' ld a,(\n' + original)
         with self.assertRaisesRegex(ValueError, 'differs'):
             meteor.build(self.root, self.output)
         with self.assertRaises(subprocess.CalledProcessError):
