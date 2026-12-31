@@ -74,9 +74,9 @@ exports.run = async function () {
   }
   await broken('is shown')
   await until('hover on an instruction', async () => {
-    const at = game.positionAt(game.getText().indexOf(' ld a,') + 1)
+    const at = game.positionAt(game.getText().indexOf(' cp 154') + 1)
     const hits = await vscode.commands.executeCommand('vscode.executeHoverProvider', game.uri, at)
-    return hits?.some(hit => hit.range && game.getText(hit.range) === 'ld')
+    return hits?.some(hit => hit.range && game.getText(hit.range) === 'cp')
   })
 
   // VS Code can start it again too fast to see that it stopped.
