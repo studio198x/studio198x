@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import subprocess
 import tempfile
 
@@ -64,7 +65,7 @@ def snapshot(screen, block):
     return bytes(registers + ram)
 
 
-def build(samples, output, edited=False):
+def build(samples, output, edited=False, finishing=lambda: None):
     tools = {}
     for name in ('asm198x', 'build198x'):
         location = shutil.which(os.environ.get(name.upper()) or name)
@@ -122,6 +123,7 @@ def build(samples, output, edited=False):
                         machine='spectrum_issue3_48k', dialect='pasmonext', cpu='z80')
         (work / 'build.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
         target = output / ('build-' + work.name)
+        finishing()
         work.rename(target)
         return target
 
@@ -133,7 +135,9 @@ if __name__ == '__main__':
     parser.add_argument('--edited', action='store_true')
     args = parser.parse_args()
     try:
-        print(build(args.samples, args.output, args.edited))
+        # Once a build has its name, an interrupt must not lose it: finish, and print it.
+        print(build(args.samples, args.output, args.edited,
+                    lambda: signal.signal(signal.SIGINT, signal.SIG_IGN)))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'{error}\n')
     except KeyboardInterrupt:
