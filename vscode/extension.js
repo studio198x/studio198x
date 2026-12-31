@@ -208,7 +208,7 @@ exports.activate = async function (context) {
     })
     if (answer === undefined) return
     steer = answer
-    await vscode.debug.startDebugging(undefined, { type: 'studio198x', request: 'launch', name: 'Meteor Storm', steer })
+    await vscode.debug.startDebugging(undefined, { type: 'studio198x', request: 'launch', name: 'Meteor Storm', steer }, { suppressSaveBeforeStart: true })
   }
 
   const stopGame = async () => { await game?.stop() }

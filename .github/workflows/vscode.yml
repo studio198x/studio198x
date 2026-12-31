@@ -63,8 +63,8 @@ jobs:
           printf '#!/bin/bash\nwhile sleep 1; do :; done\n' > "$STUDIO198X_EMULATOR"
           chmod +x "$STUDIO198X_EMULATOR"
           jq -n --arg asm "$ASM198X" --arg build "$BUILD198X" --arg emu "$STUDIO198X_EMULATOR" --arg dap "$RUNNER_TEMP/dap/bin/debug198x-dap" '{"studio198x.debugAdapterPath": $dap, "studio198x.assemblerPath": $asm, "studio198x.buildToolPath": $build, "studio198x.emulatorPath": $emu, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
-          timeout 360 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
-            --user-data-dir="$data" --extensions-dir="$RUNNER_TEMP/extensions" \
+          timeout 180 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
+            --disable-workspace-trust --user-data-dir="$data" --extensions-dir="$RUNNER_TEMP/extensions" \
             --extensionDevelopmentPath="$PWD/vscode" --extensionTestsPath="$PWD/vscode/test/smoke.js" "$PWD/code-samples"
           test -s "$STUDIO198X_PASSED"
           if pgrep -af "$STUDIO198X_EMULATOR"; then exit 1; fi
