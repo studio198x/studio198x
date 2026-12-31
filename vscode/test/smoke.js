@@ -100,6 +100,52 @@ exports.run = async function () {
   assert.equal(studio.runningBuild(), undefined)
   await command('build')
   assert.equal(id(studio.lastBuild()), '31420966')
+
+  // Debugging uses the real emulator, with a blank ROM: the game never calls it.
+  const standIn = settings().get('emulatorPath')
+  const configure = (name, value) => settings().update(name, value, vscode.ConfigurationTarget.Global)
+  await configure('emulatorPath', process.env.EMU198X_SPECTRUM)
+  await configure('romPath', process.env.STUDIO198X_BLANK_ROM)
+  let stops = 0
+  const tracker = vscode.debug.registerDebugAdapterTrackerFactory('studio198x', {
+    createDebugAdapterTracker: () => ({ onDidSendMessage: message => { if (message.event === 'stopped') stops++ } })
+  })
+  const ask = (request, args) => vscode.debug.activeDebugSession.customRequest(request, args)
+  const go = async (what, action) => {
+    const before = stops
+    await vscode.commands.executeCommand('workbench.action.debug.' + action)
+    await until(what, () => stops > before)
+  }
+  const line = async () => {
+    const { stackFrames: [frame] } = await ask('stackTrace', { threadId: 1 })
+    assert.equal(fs.realpathSync(frame.source.path), fs.realpathSync(game.uri.fsPath))
+    return frame.line
+  }
+  const value = async expression => parseInt((await ask('evaluate', { expression })).result)
+  const debug = steer => vscode.debug.startDebugging(undefined, { type: 'studio198x', request: 'launch', name: 'Meteor Storm', steer })
+  const finish = async () => {
+    await vscode.debug.stopDebugging()
+    await until('debugging ends', () => !vscode.debug.activeDebugSession)
+  }
+  vscode.debug.addBreakpoints([new vscode.SourceBreakpoint(new vscode.Location(game.uri, new vscode.Position(391, 0)))])
+  for (const [steer, distance, ship, path] of [['', 2, 116, [393, 394]], ['P18', 16, 130, [393, 427]]]) {
+    const before = stops
+    assert(await debug(steer))
+    await until('the breakpoint stops the game', () => stops > before)
+    assert.equal(await line(), 392)
+    while (await value('a') >= 24) await go('the next test', 'continue')
+    assert.deepEqual([await value('a'), await value('ship_x'), await value('hull')], [distance, ship, 1])
+    for (const next of path) {
+      await go('a step', 'stepOver')
+      assert.equal(await line(), next)
+    }
+    await finish()
+  }
+  vscode.debug.removeBreakpoints(vscode.debug.breakpoints)
+  tracker.dispose()
+  await configure('emulatorPath', standIn)
+  await configure('romPath', undefined)
+
   await command('run')
   await until('the game runs', () => emulators().length === 1)
   assert.equal(id(studio.runningBuild()), '31420966')
@@ -110,6 +156,7 @@ exports.run = async function () {
 
   await replace(game, ' cp 154', ' cp nowhere')
   await until('the status says that the source has changed', () => studio.status().endsWith('(the source has changed)'))
+  assert(!await debug(''))
   await command('build')
   assert.equal(from(game, 'asm198x').length, 1)
   assert.deepEqual([id(studio.lastBuild()), id(studio.runningBuild())], ['31420966', '31420966'])

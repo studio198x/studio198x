@@ -3,7 +3,7 @@ const path = require('node:path')
 const vscode = require('vscode')
 const { LanguageClient, State, TransportKind } = require('vscode-languageclient/node')
 const { SOURCES, findTool, check } = require('./check')
-const { Game, build, identify, isCurrent } = require('./run')
+const { Game, build, debugSettings, identify, isCurrent } = require('./run')
 
 const FOLDER = 'loading-screen'
 // The same place as in METEOR.md, so that a terminal and the editor share builds.
@@ -77,6 +77,10 @@ exports.activate = async function (context) {
     building?.abort()
     problems.clear()
     showStatus()
+    if (debugging && !debugging.warned) {
+      debugging.warned = true
+      vscode.window.showWarningMessage('Studio198x: the source has changed, so the lines may not match the game that you are debugging. Build, then debug again.')
+    }
   }
 
   async function checkGame () {
@@ -117,6 +121,7 @@ exports.activate = async function (context) {
   // The last good build stays until another one succeeds.
   let last
   let building
+  let debugging
   const log = text => output.append(text)
   function showStatus () {
     const now = game?.isRunning ? game.build : last
@@ -176,6 +181,36 @@ exports.activate = async function (context) {
     })
     showStatus()
   }
+  /** Fill in what a debug session needs from the last build. */
+  function debugConfiguration (config) {
+    if (!last) throw new Error('There is no build to debug. Use Build first.')
+    if (!isCurrent(last, identify(last.source, editorText(last.source)))) {
+      throw new Error('The source has changed since the last build. Build, then debug.')
+    }
+    const settings = debugSettings(last, {
+      emulator: tool('emu198x-spectrum', 'emulatorPath'),
+      rom: setting('romPath'),
+      sourceRoot: last.source,
+      steer: config.steer
+    })
+    return { ...config, type: 'studio198x', request: 'launch', name: config.name || 'Meteor Storm', ...settings }
+  }
+
+  let steer = ''
+  async function debugGame () {
+    debugConfiguration({})
+    const answer = await vscode.window.showInputBox({
+      title: 'Debug Meteor Storm',
+      prompt: 'Hold O or P for how many frames before the breakpoints take effect? Leave this empty not to steer.',
+      placeHolder: 'P18',
+      value: steer,
+      validateInput: text => /^([OP][1-9]\d{0,2})?$/i.test(text) ? undefined : 'Use O or P and a number of frames, such as P18.'
+    })
+    if (answer === undefined) return
+    steer = answer
+    await vscode.debug.startDebugging(undefined, { type: 'studio198x', request: 'launch', name: 'Meteor Storm', steer })
+  }
+
   const stopGame = async () => { await game?.stop() }
 
   const reported = action => async () => {
@@ -189,6 +224,24 @@ exports.activate = async function (context) {
     vscode.commands.registerCommand('studio198x.check', reported(checkGame)),
     vscode.commands.registerCommand('studio198x.build', reported(buildGame)),
     vscode.commands.registerCommand('studio198x.run', reported(() => runGame())),
+    vscode.commands.registerCommand('studio198x.debug', reported(debugGame)),
+    vscode.debug.registerDebugConfigurationProvider('studio198x', {
+      // Undefined stops the launch, and VS Code says nothing, so say why.
+      resolveDebugConfiguration: (_, config) => {
+        try { return debugConfiguration(config) } catch (error) {
+          vscode.window.showErrorMessage('Studio198x: ' + error.message)
+        }
+      }
+    }),
+    vscode.debug.registerDebugAdapterDescriptorFactory('studio198x', {
+      createDebugAdapterDescriptor: () => new vscode.DebugAdapterExecutable(tool('debug198x-dap', 'debugAdapterPath'))
+    }),
+    vscode.debug.onDidStartDebugSession(session => {
+      if (session.type === 'studio198x') debugging = { session }
+    }),
+    vscode.debug.onDidTerminateDebugSession(session => {
+      if (debugging?.session === session) debugging = undefined
+    }),
     vscode.commands.registerCommand('studio198x.runTape', reported(() => runGame(true))),
     vscode.commands.registerCommand('studio198x.restartGame', reported(async () => { await stopGame(); await runGame() })),
     vscode.commands.registerCommand('studio198x.stop', reported(stopGame)),

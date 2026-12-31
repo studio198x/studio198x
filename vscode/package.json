@@ -2,7 +2,7 @@
   "name": "studio198x",
   "publisher": "studio198x",
   "displayName": "Studio198x",
-  "description": "Edit, check, build and run the ZX Spectrum game Meteor Storm with the 198x tools.",
+  "description": "Edit, check, build, run and debug the ZX Spectrum game Meteor Storm with the 198x tools.",
   "private": true,
   "version": "0.1.0",
   "engines": {
@@ -50,6 +50,11 @@
         "title": "Run Last Build from Tape"
       },
       {
+        "command": "studio198x.debug",
+        "category": "Studio198x",
+        "title": "Debug Last Build"
+      },
+      {
         "command": "studio198x.restartGame",
         "category": "Studio198x",
         "title": "Restart Game with Last Build"
@@ -63,6 +68,42 @@
         "command": "studio198x.restart",
         "category": "Studio198x",
         "title": "Restart Language Server"
+      }
+    ],
+    "languages": [
+      {
+        "id": "studio198x-z80",
+        "aliases": [
+          "Z80 (Meteor Storm)"
+        ],
+        "filenamePatterns": [
+          "**/loading-screen/meteor-storm.asm",
+          "**/loading-screen/assets.inc"
+        ]
+      }
+    ],
+    "breakpoints": [
+      {
+        "language": "studio198x-z80"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "studio198x",
+        "label": "Studio198x",
+        "languages": [
+          "studio198x-z80"
+        ],
+        "configurationAttributes": {
+          "launch": {
+            "properties": {
+              "steer": {
+                "type": "string",
+                "description": "Hold O or P for this many frames before the breakpoints take effect, such as P18. Leave it out not to steer."
+              }
+            }
+          }
+        }
       }
     ],
     "configuration": {
@@ -103,6 +144,12 @@
           "scope": "machine",
           "default": "",
           "description": "Absolute path to your 48K Spectrum ROM. If empty, the emulator looks in its own ROM folder."
+        },
+        "studio198x.debugAdapterPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to debug198x-dap. If empty, Studio198x looks on PATH."
         }
       }
     }

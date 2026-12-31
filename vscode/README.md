@@ -1,14 +1,15 @@
 # Studio198x in VS Code
 
-Open Meteor Storm, see mistakes as you type, then build and play it. This is a developer preview: you run it from this folder, and it handles this one game.
+Open Meteor Storm, see mistakes as you type, then build, play and debug it. This is a developer preview: you run it from this folder, and it handles this one game.
 
 ## Set up
 
 1. Install [Asm198x](https://github.com/asm198x/asm198x/releases/tag/asm198x-v0.0.123) v0.0.123, [Build198x](https://github.com/build198x/build198x/releases/tag/build198x-v0.15.0) 0.15.0, the Spectrum emulator from [Emu198x](https://github.com/emu198x/emu198x/releases/tag/v0.78.0) v0.78.0 or later, and Python 3.10 or later. The emulator needs your own 48K Spectrum ROM, as `~/.emu198x/roms/sinclair-zx-spectrum-48k/48.rom` or in the setting below.
-2. Build the language server, which has no release yet. This needs stable Rust:
+2. Build the language server and the debugger, which have no release yet. This needs stable Rust:
 
    ```sh
    cargo install --locked --git https://github.com/lang198x/lsp --rev f038c2fb5b59761d9be0686efdb814a1052fcf29 lang198x-lsp
+   cargo install --locked --git https://github.com/debug198x/dap --rev 4a67911038fc5af57346b37f8a22e937a1e8dc80 debug198x-dap
    ```
 
 3. Get the game, as shown by `python3 meteor.py --help`.
@@ -30,6 +31,7 @@ Studio198x finds each program on PATH. To use another, put its absolute path in 
 | `studio198x.pythonPath` | `python3` |
 | `studio198x.emulatorPath` | `emu198x-spectrum` |
 | `studio198x.languageServerPath` | `lang198x-lsp` |
+| `studio198x.debugAdapterPath` | `debug198x-dap` |
 | `studio198x.romPath` | Your ROM, if it is not in the emulator's folder |
 
 If you also run the Lang198x client, leave `.asm` out of its associations. Otherwise you see each message twice.
@@ -45,6 +47,7 @@ Each of these is in the Command Palette, under Studio198x.
 | Build | Checks the game, then builds what is in the editor, saved or not |
 | Run Last Build | Opens the emulator with the last good build already in memory, so it starts at once |
 | Run Last Build from Tape | Loads the last good build from its tape, as a player would |
+| Debug Last Build | Plays the last good build with no window, and stops at your breakpoints |
 | Restart Game with Last Build | Closes the emulator, and starts the last good build in memory |
 | Stop Game | Closes the emulator |
 | Restart Language Server | Starts it again, after you change its path or if it stops |
@@ -60,6 +63,22 @@ Each build has its own folder in `out/`, with the sources it was made from. Noth
 A build that fails, or that you overtake by typing, is dropped, and the last good one stays. Nothing builds or restarts by itself. You can edit `meteor-storm.asm` and `assets.inc`; a build with any other file changed is refused.
 
 **Run Last Build** starts from a snapshot of memory with the game in place, which skips the boot, the BASIC loader and the loading screen. Use **Run Last Build from Tape** to test those. It runs the real load as fast as your computer can. Press Space to start, and O and P to steer.
+
+### Debugging
+
+Try it on the line that decides whether a meteor hits the ship:
+
+1. In `meteor-storm.asm`, click in the margin beside line 392, `cp 16`, to set a breakpoint.
+2. Build, then use **Debug Last Build**. Leave the box empty the first time.
+3. The game stops at line 392 with the distance in `a`. The first four are from another meteor, so press Continue until `a` is 2.
+4. Step over. The game goes on through the lines for a hit.
+5. Stop, and debug again with `P18`, which holds P for 18 frames. Now `a` reaches 16, and the same step goes to the lines for a miss.
+
+**Run and Debug** shows `ship_x`, `hull` and `score`, then the registers and flags. Hover over any name in the source, or add it to Watch. Calls into the ROM, `ldir` and `halt` are one step each, and interrupts do not show.
+
+There is no picture or sound while you debug, and the keys do not reach the game: you steer only at the start. It pauses if a minute of play passes without a stop. If you change the source, build again before you debug, because the lines have to match. What you see is what the emulator does, and has not been checked against a real Spectrum.
+
+VS Code treats the game's two files as a language of its own, `Z80 (Meteor Storm)`, so that you can set breakpoints in them. If you choose another language for them, breakpoints stop working.
 
 ## Without the editor
 
@@ -77,8 +96,8 @@ emu198x-spectrum --machine spectrum_issue3_48k --snapshot out/build-NAME/meteor-
 emu198x-spectrum --machine spectrum_issue3_48k --tape out/build-NAME/meteor-storm.tap --autoload-tape --turbo-tape
 ```
 
-The first starts the game in memory, and the second loads the tape. `meteor.py` prints the folder that it made. It reads the files on disk, so save first. To stop, close the emulator, and to restart, run it again. [check.js](check.js) and [run.js](run.js) do all of this from Node.js, without VS Code.
+The first starts the game in memory, and the second loads the tape. `meteor.py` prints the folder that it made. It reads the files on disk, so save first. `collision.py` stops at the collision and explains it, as shown in [METEOR.md](../METEOR.md). To stop, close the emulator, and to restart, run it again. [check.js](check.js) and [run.js](run.js) do all of this from Node.js, without VS Code.
 
 ## Tests
 
-`npm test --prefix vscode` tests checking, building and running. Set `ASM198X`, `BUILD198X` or `PYTHON3` to a program that is not on PATH, and `CODE_SAMPLES_PATH` if the samples are elsewhere. [smoke.js](test/smoke.js) drives a real VS Code through typing, checking, building and running, a missing server, a crash and a restart. Both use a stand-in for the emulator, because the real one needs a ROM. It is for [CI](../.github/workflows/vscode.yml) only, on Linux with VS Code 1.105.1. macOS and Windows are untested.
+`npm test --prefix vscode` tests checking, building and running. Set `ASM198X`, `BUILD198X` or `PYTHON3` to a program that is not on PATH, and `CODE_SAMPLES_PATH` if the samples are elsewhere. [smoke.js](test/smoke.js) drives a real VS Code through typing, checking, building, running and debugging, a missing server, a crash and a restart. Running uses a stand-in for the emulator, because the real one needs a ROM. Debugging uses the real one with a blank ROM. It is for [CI](../.github/workflows/vscode.yml) only, on Linux with VS Code 1.105.1. macOS and Windows are untested.
