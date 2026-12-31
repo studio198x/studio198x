@@ -36,7 +36,7 @@ jobs:
       - run: npm test --prefix vscode
       - name: Build the language server
         run: |
-          cargo install --locked --root "$RUNNER_TEMP/lsp" --git https://github.com/lang198x/lsp --rev e0cf4565bf13218fe0f9eba57aed4fdb3c57528e lang198x-lsp
+          cargo install --locked --root "$RUNNER_TEMP/lsp" --git https://github.com/lang198x/lsp --rev f038c2fb5b59761d9be0686efdb814a1052fcf29 lang198x-lsp
           echo "LANG198X_LSP=$RUNNER_TEMP/lsp/bin/lang198x-lsp" >> "$GITHUB_ENV"
       - name: VS Code 1.105.1
         run: |
