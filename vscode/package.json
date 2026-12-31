@@ -1,0 +1,42 @@
+{
+  "name": "studio198x",
+  "publisher": "studio198x",
+  "displayName": "Studio198x",
+  "description": "Edit and check the ZX Spectrum game Meteor Storm with the 198x tools.",
+  "private": true,
+  "version": "0.1.0",
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.js",
+  "scripts": { "test": "node --test test/check.test.js" },
+  "activationEvents": [
+    "workspaceContains:**/loading-screen/meteor-storm.asm",
+    "workspaceContains:meteor-storm.asm"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Studio198x starts the language server and the assembler that you choose, so it waits until you trust the folder."
+    }
+  },
+  "contributes": {
+    "commands": [
+      { "command": "studio198x.open", "category": "Studio198x", "title": "Open Meteor Storm" },
+      { "command": "studio198x.check", "category": "Studio198x", "title": "Check with Asm198x" },
+      { "command": "studio198x.restart", "category": "Studio198x", "title": "Restart Language Server" }
+    ],
+    "configuration": {
+      "title": "Studio198x",
+      "properties": {
+        "studio198x.languageServerPath": {
+          "type": "string", "scope": "machine", "default": "",
+          "description": "Absolute path to lang198x-lsp. If empty, Studio198x looks on PATH. Run Restart Language Server after a change."
+        },
+        "studio198x.assemblerPath": {
+          "type": "string", "scope": "machine", "default": "",
+          "description": "Absolute path to asm198x. If empty, Studio198x looks on PATH."
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" }
+}

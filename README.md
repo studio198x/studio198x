@@ -8,7 +8,7 @@ The deferral ended on 28 December 2026. The preview is planned and has no instal
 
 ## First workflow
 
-Start from the [Code198x Meteor Storm lesson](https://code198x.com/systems/sinclair-zx-spectrum/assembly/meteor-storm/unit-36/). Open the Z80 source and assets.inc, predict whether a near miss counts as a hit, edit one rule, fix an error and build a ZX Spectrum TAP. Launch the game, stop at the collision decision and explain the branch using the source, registers and game state. Repeat from a terminal. [METEOR.md](METEOR.md) has the build steps.
+Start from the [Code198x Meteor Storm lesson](https://code198x.com/systems/sinclair-zx-spectrum/assembly/meteor-storm/unit-36/). Open the Z80 source and assets.inc, predict whether a near miss counts as a hit, edit one rule, fix an error and build a ZX Spectrum TAP. Launch the game, stop at the collision decision and explain the branch using the source, registers and game state. Repeat from a terminal. [METEOR.md](METEOR.md) has the build steps. [vscode/README.md](vscode/README.md) has the editor setup.
 
 ## Architecture decisions
 
