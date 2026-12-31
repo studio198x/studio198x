@@ -5,7 +5,8 @@
     git -C code-samples checkout 208f5cfd1b65ae53396c01a2c930cf4325487961
     python3 meteor.py code-samples out
 
-Use asm198x v0.0.123 and build198x 0.15.0 on PATH. The MIT sample stays in
+Use asm198x v0.0.123 and build198x 0.15.0 on PATH, or give their paths in
+ASM198X and BUILD198X. The MIT sample stays in
 its own checkout. Keep its licence with redistributed copies. No ROM needed
 for assembly. Use --edited for trusted local changes to the game or artwork.
 Each successful invocation prints a new build directory. Never infer success
@@ -15,6 +16,7 @@ from the existence of an earlier run. Debug paths resolve inside that build.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -40,7 +42,7 @@ def digest(path):
 def build(samples, output, edited=False):
     tools = {}
     for name in ('asm198x', 'build198x'):
-        location = shutil.which(name)
+        location = shutil.which(os.environ.get(name.upper()) or name)
         if not location:
             raise ValueError(f'Missing {name} on PATH. See meteor.py --help')
         tools[name] = str(Path(location).resolve())
@@ -106,3 +108,5 @@ if __name__ == '__main__':
         print(build(args.samples, args.output, args.edited))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f'{error}\n')
+    except KeyboardInterrupt:
+        parser.exit(130, 'Cancelled\n')

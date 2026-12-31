@@ -91,6 +91,51 @@ exports.run = async function () {
   await command('restart')
   await broken('is shown after a restart')
 
+  // The emulator is a stand-in that waits. The real one needs a ROM.
+  const id = build => build?.id
+  const emulators = () => {
+    try { return execFileSync('pgrep', ['-f', process.env.STUDIO198X_EMULATOR], { encoding: 'utf8' }).trim().split('\n') } catch { return [] }
+  }
+  await command('run')
+  assert.equal(studio.runningBuild(), undefined)
+  await command('build')
+  assert.equal(id(studio.lastBuild()), '31420966')
+  await command('run')
+  await until('the game runs', () => emulators().length === 1)
+  assert.equal(id(studio.runningBuild()), '31420966')
+  assert.match(studio.status(), /running 31420966$/)
+  const [first] = emulators()
+  await command('run')
+  assert.deepEqual(emulators(), [first])
+
+  await replace(game, ' cp 154', ' cp nowhere')
+  await until('the status says that the source has changed', () => studio.status().endsWith('(the source has changed)'))
+  await command('build')
+  assert.equal(from(game, 'asm198x').length, 1)
+  assert.deepEqual([id(studio.lastBuild()), id(studio.runningBuild())], ['31420966', '31420966'])
+  await replace(game, ' cp nowhere', ' cp 155')
+
+  const late = command('build')
+  await replace(game, ' cp 155', ' cp 156')
+  await late
+  assert.equal(id(studio.lastBuild()), '31420966')
+  await replace(game, ' cp 156', ' cp 155')
+
+  await command('build')
+  const changed = id(studio.lastBuild())
+  assert.notEqual(changed, '31420966')
+  assert.match(studio.status(), /running 31420966 \(a newer build is ready\)$/)
+  assert.deepEqual(emulators(), [first])
+  await command('restartGame')
+  await until('a restart runs the new build', () => emulators().length === 1 && emulators()[0] !== first)
+  assert.equal(id(studio.runningBuild()), changed)
+  assert.match(studio.status(), new RegExp(`running ${changed}$`))
+  await command('stop')
+  await until('the game stops', () => emulators().length === 0 && !studio.runningBuild())
+  // CI checks that closing VS Code stops this one.
+  await command('run')
+  await until('the game runs again', () => emulators().length === 1)
+
   assert(game.isDirty && assets.isDirty)
   await vscode.commands.executeCommand('workbench.action.files.revert')
   fs.writeFileSync(process.env.STUDIO198X_PASSED, vscode.version)

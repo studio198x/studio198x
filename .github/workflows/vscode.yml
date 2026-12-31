@@ -20,12 +20,18 @@ jobs:
           path: code-samples
           sparse-checkout: sinclair-zx-spectrum/assembly/meteor-storm/checkpoints/loading-screen
           persist-credentials: false
-      - name: Asm198x 0.0.123
+      - name: Asm198x 0.0.123 and Build198x 0.15.0
         run: |
-          curl -fsSL --retry 3 https://github.com/asm198x/asm198x/releases/download/asm198x-v0.0.123/asm198x-x86_64-unknown-linux-gnu.tar.xz -o asm.tar.xz
-          echo "0ad705bbd5cf331582cf6e06204315ccf3b17c84d1a987c5e15c55ee15211495  asm.tar.xz" | sha256sum -c -
-          tar xJf asm.tar.xz -C "$RUNNER_TEMP" --strip-components=1
+          fetch() {
+            curl -fsSL --retry 3 "https://github.com/$1/$1/releases/download/$1-v$2/$1-x86_64-unknown-linux-gnu.tar.xz" -o tool.tar.xz
+            echo "$3  tool.tar.xz" | sha256sum -c -
+            tar xJf tool.tar.xz -C "$RUNNER_TEMP" --strip-components=1
+          }
+          fetch asm198x 0.0.123 0ad705bbd5cf331582cf6e06204315ccf3b17c84d1a987c5e15c55ee15211495
+          fetch build198x 0.15.0 20def2e4c660833a8cf72eeeb0499ea0dd929f7f1a7c863d385668b8f3f23b8f
           echo "ASM198X=$RUNNER_TEMP/asm198x" >> "$GITHUB_ENV"
+          echo "BUILD198X=$RUNNER_TEMP/build198x" >> "$GITHUB_ENV"
+      - run: python3 -m unittest -v
       - run: npm ci --prefix vscode --ignore-scripts
       - run: npm test --prefix vscode
       - name: Build the language server
@@ -40,9 +46,13 @@ jobs:
           data="$RUNNER_TEMP/data"
           export STUDIO198X_PASSED="$RUNNER_TEMP/passed"
           mkdir -p "$data/User"
-          jq -n --arg asm "$ASM198X" '{"studio198x.assemblerPath": $asm, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
+          export STUDIO198X_EMULATOR="$RUNNER_TEMP/stand-in-emulator"
+          printf '#!/bin/bash\nwhile sleep 1; do :; done\n' > "$STUDIO198X_EMULATOR"
+          chmod +x "$STUDIO198X_EMULATOR"
+          jq -n --arg asm "$ASM198X" --arg build "$BUILD198X" --arg emu "$STUDIO198X_EMULATOR" '{"studio198x.assemblerPath": $asm, "studio198x.buildToolPath": $build, "studio198x.emulatorPath": $emu, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
           timeout 240 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
             --user-data-dir="$data" --extensions-dir="$RUNNER_TEMP/extensions" \
             --extensionDevelopmentPath="$PWD/vscode" --extensionTestsPath="$PWD/vscode/test/smoke.js" "$PWD/code-samples"
           test -s "$STUDIO198X_PASSED"
+          if pgrep -af "$STUDIO198X_EMULATOR"; then exit 1; fi
           git -C code-samples diff --exit-code

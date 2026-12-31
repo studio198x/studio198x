@@ -80,4 +80,4 @@ async function check (exe, folder, text = () => undefined) {
   }
 }
 
-module.exports = { SOURCES, findTool, check }
+module.exports = { ASSETS, SOURCES, findTool, check }

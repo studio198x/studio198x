@@ -2,12 +2,16 @@
   "name": "studio198x",
   "publisher": "studio198x",
   "displayName": "Studio198x",
-  "description": "Edit and check the ZX Spectrum game Meteor Storm with the 198x tools.",
+  "description": "Edit, check, build and run the ZX Spectrum game Meteor Storm with the 198x tools.",
   "private": true,
   "version": "0.1.0",
-  "engines": { "vscode": "^1.85.0" },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
   "main": "./extension.js",
-  "scripts": { "test": "node --test test/check.test.js" },
+  "scripts": {
+    "test": "node --test test/check.test.js test/run.test.js"
+  },
   "activationEvents": [
     "workspaceContains:**/loading-screen/meteor-storm.asm",
     "workspaceContains:meteor-storm.asm"
@@ -20,23 +24,85 @@
   },
   "contributes": {
     "commands": [
-      { "command": "studio198x.open", "category": "Studio198x", "title": "Open Meteor Storm" },
-      { "command": "studio198x.check", "category": "Studio198x", "title": "Check with Asm198x" },
-      { "command": "studio198x.restart", "category": "Studio198x", "title": "Restart Language Server" }
+      {
+        "command": "studio198x.open",
+        "category": "Studio198x",
+        "title": "Open Meteor Storm"
+      },
+      {
+        "command": "studio198x.check",
+        "category": "Studio198x",
+        "title": "Check with Asm198x"
+      },
+      {
+        "command": "studio198x.build",
+        "category": "Studio198x",
+        "title": "Build Tape"
+      },
+      {
+        "command": "studio198x.run",
+        "category": "Studio198x",
+        "title": "Run Last Build"
+      },
+      {
+        "command": "studio198x.restartGame",
+        "category": "Studio198x",
+        "title": "Restart Game with Last Build"
+      },
+      {
+        "command": "studio198x.stop",
+        "category": "Studio198x",
+        "title": "Stop Game"
+      },
+      {
+        "command": "studio198x.restart",
+        "category": "Studio198x",
+        "title": "Restart Language Server"
+      }
     ],
     "configuration": {
       "title": "Studio198x",
       "properties": {
         "studio198x.languageServerPath": {
-          "type": "string", "scope": "machine", "default": "",
+          "type": "string",
+          "scope": "machine",
+          "default": "",
           "description": "Absolute path to lang198x-lsp. If empty, Studio198x looks on PATH. Run Restart Language Server after a change."
         },
         "studio198x.assemblerPath": {
-          "type": "string", "scope": "machine", "default": "",
+          "type": "string",
+          "scope": "machine",
+          "default": "",
           "description": "Absolute path to asm198x. If empty, Studio198x looks on PATH."
+        },
+        "studio198x.buildToolPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to build198x. If empty, Studio198x looks on PATH."
+        },
+        "studio198x.pythonPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to Python 3.10 or later, which runs the build. If empty, Studio198x looks for python3 on PATH."
+        },
+        "studio198x.emulatorPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to emu198x-spectrum. If empty, Studio198x looks on PATH."
+        },
+        "studio198x.romPath": {
+          "type": "string",
+          "scope": "machine",
+          "default": "",
+          "description": "Absolute path to your 48K Spectrum ROM. If empty, the emulator looks in its own ROM folder."
         }
       }
     }
   },
-  "dependencies": { "vscode-languageclient": "9.0.1" }
+  "dependencies": {
+    "vscode-languageclient": "9.0.1"
+  }
 }
