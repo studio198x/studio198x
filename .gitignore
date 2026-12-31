@@ -1,3 +1,8 @@
 # Studio198x is deferred; the stack (VS Code extension / TUI / other) is not yet
 # chosen, so this is intentionally minimal and will firm up when the build starts.
 .DS_Store
+
+# Left by the Meteor Storm build (METEOR.md).
+/code-samples/
+/out/
+__pycache__/
