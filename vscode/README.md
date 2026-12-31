@@ -1,10 +1,10 @@
 # Studio198x in VS Code
 
-Open Meteor Storm, see mistakes as you type, then build the tape and play it. This is a developer preview: you run it from this folder, and it handles this one game.
+Open Meteor Storm, see mistakes as you type, then build and play it. This is a developer preview: you run it from this folder, and it handles this one game.
 
 ## Set up
 
-1. Install [Asm198x](https://github.com/asm198x/asm198x/releases/tag/asm198x-v0.0.123) v0.0.123, [Build198x](https://github.com/build198x/build198x/releases/tag/build198x-v0.15.0) 0.15.0, the Spectrum emulator from [Emu198x](https://github.com/emu198x/emu198x/releases/tag/v0.77.3) v0.77.3, and Python 3.10 or later. The emulator needs your own 48K Spectrum ROM, as `~/.emu198x/roms/sinclair-zx-spectrum-48k/48.rom` or in the setting below.
+1. Install [Asm198x](https://github.com/asm198x/asm198x/releases/tag/asm198x-v0.0.123) v0.0.123, [Build198x](https://github.com/build198x/build198x/releases/tag/build198x-v0.15.0) 0.15.0, the Spectrum emulator from [Emu198x](https://github.com/emu198x/emu198x/releases/tag/v0.78.0) v0.78.0 or later, and Python 3.10 or later. The emulator needs your own 48K Spectrum ROM, as `~/.emu198x/roms/sinclair-zx-spectrum-48k/48.rom` or in the setting below.
 2. Build the language server, which has no release yet. This needs stable Rust:
 
    ```sh
@@ -42,9 +42,10 @@ Each of these is in the Command Palette, under Studio198x.
 | --- | --- |
 | Open Meteor Storm | Opens `meteor-storm.asm` with `assets.inc` beside it |
 | Check with Asm198x | Assembles what is in the editor, saved or not, and lists what is wrong in Problems |
-| Build Tape | Checks the game, then makes a tape from what is in the editor, saved or not |
-| Run Last Build | Opens the emulator and loads the last good tape |
-| Restart Game with Last Build | Closes the emulator, and runs the last good tape from the start |
+| Build | Checks the game, then builds what is in the editor, saved or not |
+| Run Last Build | Opens the emulator with the last good build already in memory, so it starts at once |
+| Run Last Build from Tape | Loads the last good build from its tape, as a player would |
+| Restart Game with Last Build | Closes the emulator, and starts the last good build in memory |
 | Stop Game | Closes the emulator |
 | Restart Language Server | Starts it again, after you change its path or if it stops |
 
@@ -58,7 +59,7 @@ Each build has its own folder in `out/`, with the sources it was made from. Noth
 
 A build that fails, or that you overtake by typing, is dropped, and the last good one stays. Nothing builds or restarts by itself. You can edit `meteor-storm.asm` and `assets.inc`; a build with any other file changed is refused.
 
-The tape loads at the speed of a real one, which takes about three minutes. Press Cmd+Shift+F, or Ctrl+Shift+F, in the emulator to load it faster. Then press Space to start, and O and P to steer.
+**Run Last Build** starts from a snapshot of memory with the game in place, which skips the boot, the BASIC loader and the loading screen. Use **Run Last Build from Tape** to test those. It runs the real load as fast as your computer can. Press Space to start, and O and P to steer.
 
 ## Without the editor
 
@@ -68,14 +69,15 @@ The check is this command, run in the game's folder, and again for `screen.asm`:
 asm198x --dialect pasmonext --cpu z80 --no-save --tap --message-format=json meteor-storm.asm -o /tmp/meteor.tap
 ```
 
-To build and run, use `meteor.py`, which is what Build Tape uses, and then the emulator:
+To build and run, use `meteor.py`, which is what Build uses, and then the emulator:
 
 ```sh
 python3 meteor.py code-samples out --edited
-emu198x-spectrum --machine spectrum_issue3_48k --tape out/build-NAME/meteor-storm.tap --autoload-tape
+emu198x-spectrum --machine spectrum_issue3_48k --snapshot out/build-NAME/meteor-storm.sna
+emu198x-spectrum --machine spectrum_issue3_48k --tape out/build-NAME/meteor-storm.tap --autoload-tape --turbo-tape
 ```
 
-`meteor.py` prints the folder that it made. It reads the files on disk, so save first. To stop, close the emulator, and to restart, run it again. [check.js](check.js) and [run.js](run.js) do all of this from Node.js, without VS Code.
+The first starts the game in memory, and the second loads the tape. `meteor.py` prints the folder that it made. It reads the files on disk, so save first. To stop, close the emulator, and to restart, run it again. [check.js](check.js) and [run.js](run.js) do all of this from Node.js, without VS Code.
 
 ## Tests
 

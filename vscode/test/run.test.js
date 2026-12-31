@@ -71,23 +71,29 @@ test('a file that cannot be edited is refused', async t => {
 
 test('the emulator gets the build, and stops when asked', async t => {
   const { build: made } = await make(temporary(t))
-  let shown = ''
-  let report = 'not called'
   const ready = stand(t, 'console.log(JSON.stringify(process.argv.slice(2)));' + waiting)
-  let seen
-  const isReady = new Promise(resolve => { seen = resolve })
-  const running = new Game(ready, made, {
-    rom: '/my roms/48.rom',
-    log: text => { shown += text; if (text.includes('ready')) seen() },
-    onExit: (_, message) => { report = message }
-  })
-  await isReady
-  assert(shown.includes(JSON.stringify(['--machine', 'spectrum_issue3_48k', '--rom', '/my roms/48.rom', '--tape', made.tape, '--autoload-tape'])))
-  assert(running.isRunning)
-  await running.stop()
-  assert(!running.isRunning)
-  assert.equal(report, undefined)
-  assert.throws(() => process.kill(running.child.pid, 0))
+  for (const [fromTape, how] of [
+    [false, ['--snapshot', made.snapshot]],
+    [true, ['--tape', made.tape, '--autoload-tape', '--turbo-tape']]
+  ]) {
+    let shown = ''
+    let report = 'not called'
+    let seen
+    const isReady = new Promise(resolve => { seen = resolve })
+    const running = new Game(ready, made, {
+      rom: '/my roms/48.rom',
+      fromTape,
+      log: text => { shown += text; if (text.includes('ready')) seen() },
+      onExit: (_, message) => { report = message }
+    })
+    await isReady
+    assert(shown.includes(JSON.stringify(['--machine', 'spectrum_issue3_48k', '--rom', '/my roms/48.rom', ...how])))
+    assert(running.isRunning)
+    await running.stop()
+    assert(!running.isRunning)
+    assert.equal(report, undefined)
+    assert.throws(() => process.kill(running.child.pid, 0))
+  }
 })
 
 test('an emulator that will not stop is forced to', async t => {
@@ -108,8 +114,10 @@ test('a failure to start says why', async t => {
   assert.equal(await reason(stand(t, '')), undefined)
 })
 
-test('a tape that has changed since it was built is not run', async t => {
-  const { build: made } = await make(temporary(t))
-  fs.appendFileSync(made.tape, 'x')
-  assert.throws(() => new Game('/nowhere/emulator', made), /changed after it was built/)
+test('a build that has changed since it was made is not run', async t => {
+  for (const file of ['tape', 'snapshot']) {
+    const { build: made } = await make(temporary(t))
+    fs.appendFileSync(made[file], 'x')
+    assert.throws(() => new Game('/nowhere/emulator', made), /changed after it was built/)
+  }
 })

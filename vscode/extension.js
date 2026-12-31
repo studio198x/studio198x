@@ -162,11 +162,12 @@ exports.activate = async function (context) {
     }
   }
 
-  async function runGame () {
-    if (!last) throw new Error('There is no build to run. Use Build Tape first.')
+  async function runGame (fromTape = false) {
+    if (!last) throw new Error('There is no build to run. Use Build first.')
     if (game?.isRunning) throw new Error(`Build ${game.build.id} is already running. Use Restart Game to run the last build.`)
     game = new Game(tool('emu198x-spectrum', 'emulatorPath'), last, {
       rom: setting('romPath'),
+      fromTape,
       log,
       onExit: (ended, message) => {
         if (message) vscode.window.showErrorMessage('Studio198x: ' + message)
@@ -187,7 +188,8 @@ exports.activate = async function (context) {
     vscode.commands.registerCommand('studio198x.open', reported(openGame)),
     vscode.commands.registerCommand('studio198x.check', reported(checkGame)),
     vscode.commands.registerCommand('studio198x.build', reported(buildGame)),
-    vscode.commands.registerCommand('studio198x.run', reported(runGame)),
+    vscode.commands.registerCommand('studio198x.run', reported(() => runGame())),
+    vscode.commands.registerCommand('studio198x.runTape', reported(() => runGame(true))),
     vscode.commands.registerCommand('studio198x.restartGame', reported(async () => { await stopGame(); await runGame() })),
     vscode.commands.registerCommand('studio198x.stop', reported(stopGame)),
     vscode.commands.registerCommand('studio198x.output', () => output.show(true)),
