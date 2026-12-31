@@ -3,11 +3,24 @@ const path = require('node:path')
 const vscode = require('vscode')
 const { LanguageClient, State, TransportKind } = require('vscode-languageclient/node')
 const { SOURCES, findTool, check } = require('./check')
+const { Game, build, identify, isCurrent } = require('./run')
 
 const FOLDER = 'loading-screen'
+// The same place as in METEOR.md, so that a terminal and the editor share builds.
+const OUTPUT = path.join(__dirname, '../out')
 let client
+let game
 
 const setting = name => vscode.workspace.getConfiguration('studio198x').get(name)
+const tool = (name, key) => findTool(name, setting(key), 'studio198x.' + key)
+
+/** The game's open files, as a function from a name to what the editor has. */
+function editorText (folder) {
+  const documents = new Map(vscode.workspace.textDocuments
+    .filter(doc => isSource(doc.uri) && path.dirname(doc.uri.fsPath) === folder)
+    .map(doc => [path.basename(doc.uri.fsPath), doc]))
+  return name => documents.get(name)?.getText()
+}
 
 /** Whether this file is one of the sources of a Meteor Storm folder. */
 function isSource (uri) {
@@ -33,7 +46,7 @@ async function startServer () {
   client = undefined
   // A server that has crashed or never started cannot be asked to stop.
   if (old) await old.dispose().catch(() => {})
-  const command = findTool('lang198x-lsp', setting('languageServerPath'), 'studio198x.languageServerPath')
+  const command = tool('lang198x-lsp', 'languageServerPath')
   client = new LanguageClient('studio198x', 'Studio198x', {
     command, transport: TransportKind.stdio
   }, {
@@ -54,26 +67,33 @@ async function openGame () {
 
 exports.activate = async function (context) {
   const problems = vscode.languages.createDiagnosticCollection('asm198x')
+  const output = vscode.window.createOutputChannel('Studio198x')
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left)
+  status.command = 'studio198x.output'
   let edits = 0
   const clear = uri => {
     if (!isSource(uri)) return
     edits++
+    building?.abort()
     problems.clear()
+    showStatus()
   }
 
   async function checkGame () {
     const folder = await findGame()
-    const exe = findTool('asm198x', setting('assemblerPath'), 'studio198x.assemblerPath')
-    const documents = new Map(vscode.workspace.textDocuments
-      .filter(doc => isSource(doc.uri) && path.dirname(doc.uri.fsPath) === folder)
-      .map(doc => [path.basename(doc.uri.fsPath), doc]))
+    const exe = tool('asm198x', 'assemblerPath')
     problems.clear()
     const started = ++edits
-    const found = await check(exe, folder, name => documents.get(name)?.getText())
+    const found = await check(exe, folder, editorText(folder))
     if (edits !== started) {
       vscode.window.setStatusBarMessage('Asm198x: the source changed during the check. Run it again.', 5000)
       return
     }
+    await show(folder, found)
+    if (!found.length) vscode.window.setStatusBarMessage('Asm198x: Meteor Storm assembles.', 5000)
+  }
+
+  async function show (folder, found) {
     for (const file of SOURCES) {
       const here = found.filter(problem => problem.file === file)
       if (!here.length) continue
@@ -92,8 +112,70 @@ exports.activate = async function (context) {
       }))
     }
     if (found.length) await vscode.commands.executeCommand('workbench.actions.view.problems')
-    else vscode.window.setStatusBarMessage('Asm198x: Meteor Storm assembles.', 5000)
   }
+
+  // The last good build stays until another one succeeds.
+  let last
+  let building
+  const log = text => output.append(text)
+  function showStatus () {
+    const now = game?.isRunning ? game.build : last
+    if (!now) return status.hide()
+    const sources = identify(last.source, editorText(last.source))
+    const about = [game?.isRunning ? 'running' : 'built', now.id]
+    if (now !== last) about.push('(a newer build is ready)')
+    else if (!isCurrent(now, sources)) about.push('(the source has changed)')
+    status.text = 'Meteor Storm: ' + about.join(' ')
+    status.tooltip = now.folder
+    status.show()
+  }
+
+  async function buildGame () {
+    building?.abort()
+    const mine = building = new AbortController()
+    try {
+      const source = await findGame()
+      const tools = {
+        asm198x: tool('asm198x', 'assemblerPath'),
+        build198x: tool('build198x', 'buildToolPath'),
+        python: tool('python3', 'pythonPath')
+      }
+      const unsaved = vscode.workspace.textDocuments
+        .filter(doc => doc.isDirty && isSource(doc.uri) && path.dirname(doc.uri.fsPath) === source)
+        .map(doc => path.basename(doc.uri.fsPath))
+      problems.clear()
+      const result = await build({ tools, folder: source, output: OUTPUT, text: editorText(source), signal: mine.signal, log })
+      // An edit or a newer build has overtaken this one.
+      if (mine.signal.aborted) {
+        if (building === mine) log('Build cancelled, because the source changed. Build again.\n')
+        return
+      }
+      if (result.problems) {
+        await show(source, result.problems)
+        throw new Error('The game does not assemble, so there is no new build. See Problems.')
+      }
+      last = { ...result.build, source }
+      log(`Built ${last.id} in ${last.folder}${unsaved.length ? `, with unsaved changes to ${unsaved.join(' and ')}` : ''}\n`)
+    } finally {
+      if (building === mine) building = undefined
+      showStatus()
+    }
+  }
+
+  async function runGame () {
+    if (!last) throw new Error('There is no build to run. Use Build Tape first.')
+    if (game?.isRunning) throw new Error(`Build ${game.build.id} is already running. Use Restart Game to run the last build.`)
+    game = new Game(tool('emu198x-spectrum', 'emulatorPath'), last, {
+      rom: setting('romPath'),
+      log,
+      onExit: (ended, message) => {
+        if (message) vscode.window.showErrorMessage('Studio198x: ' + message)
+        if (ended === game) showStatus()
+      }
+    })
+    showStatus()
+  }
+  const stopGame = async () => { await game?.stop() }
 
   const reported = action => async () => {
     try { await action() } catch (error) {
@@ -101,9 +183,14 @@ exports.activate = async function (context) {
       vscode.window.showErrorMessage('Studio198x: ' + error.message)
     }
   }
-  context.subscriptions.push(problems,
+  context.subscriptions.push(problems, output, status,
     vscode.commands.registerCommand('studio198x.open', reported(openGame)),
     vscode.commands.registerCommand('studio198x.check', reported(checkGame)),
+    vscode.commands.registerCommand('studio198x.build', reported(buildGame)),
+    vscode.commands.registerCommand('studio198x.run', reported(runGame)),
+    vscode.commands.registerCommand('studio198x.restartGame', reported(async () => { await stopGame(); await runGame() })),
+    vscode.commands.registerCommand('studio198x.stop', reported(stopGame)),
+    vscode.commands.registerCommand('studio198x.output', () => output.show(true)),
     vscode.commands.registerCommand('studio198x.restart', reported(startServer)),
     vscode.workspace.onDidChangeTextDocument(event => {
       if (event.contentChanges.length) clear(event.document.uri)
@@ -118,6 +205,11 @@ exports.activate = async function (context) {
     files.onDidChange(outside), files.onDidCreate(outside), files.onDidDelete(outside))
 
   await reported(startServer)()
-  return { serverIsRunning: () => client?.state === State.Running }
+  return {
+    serverIsRunning: () => client?.state === State.Running,
+    lastBuild: () => last,
+    runningBuild: () => game?.isRunning ? game.build : undefined,
+    status: () => status.text
+  }
 }
-exports.deactivate = () => client?.stop()
+exports.deactivate = () => Promise.all([client?.stop(), game?.stop()])
