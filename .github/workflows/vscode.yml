@@ -31,6 +31,14 @@ jobs:
           fetch build198x 0.15.0 20def2e4c660833a8cf72eeeb0499ea0dd929f7f1a7c863d385668b8f3f23b8f
           echo "ASM198X=$RUNNER_TEMP/asm198x" >> "$GITHUB_ENV"
           echo "BUILD198X=$RUNNER_TEMP/build198x" >> "$GITHUB_ENV"
+      - name: Emu198x 0.78.0
+        run: |
+          name=emu198x-spectrum-x86_64-unknown-linux-gnu
+          curl -fsSL --retry 3 "https://github.com/emu198x/emu198x/releases/download/v0.78.0/$name.tar.gz" -o emulator.tar.gz
+          echo "d3c44f75a2ac0e7b809002f7a09130297c6717e16504bdd13d3c420f501fcabf  emulator.tar.gz" | sha256sum -c -
+          tar xzf emulator.tar.gz -C "$RUNNER_TEMP"
+          if ldd "$RUNNER_TEMP/$name/emu198x-spectrum" | grep 'not found'; then exit 1; fi
+          echo "EMU198X_SPECTRUM=$RUNNER_TEMP/$name/emu198x-spectrum" >> "$GITHUB_ENV"
       - run: python3 -m unittest -v
       - run: npm ci --prefix vscode --ignore-scripts
       - run: npm test --prefix vscode
