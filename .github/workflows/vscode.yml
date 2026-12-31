@@ -1,0 +1,48 @@
+name: VS Code
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  extension:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: code198x/code-samples
+          ref: 208f5cfd1b65ae53396c01a2c930cf4325487961
+          path: code-samples
+          sparse-checkout: sinclair-zx-spectrum/assembly/meteor-storm/checkpoints/loading-screen
+          persist-credentials: false
+      - name: Asm198x 0.0.123
+        run: |
+          curl -fsSL --retry 3 https://github.com/asm198x/asm198x/releases/download/asm198x-v0.0.123/asm198x-x86_64-unknown-linux-gnu.tar.xz -o asm.tar.xz
+          echo "0ad705bbd5cf331582cf6e06204315ccf3b17c84d1a987c5e15c55ee15211495  asm.tar.xz" | sha256sum -c -
+          tar xJf asm.tar.xz -C "$RUNNER_TEMP" --strip-components=1
+          echo "ASM198X=$RUNNER_TEMP/asm198x" >> "$GITHUB_ENV"
+      - run: npm ci --prefix vscode --ignore-scripts
+      - run: npm test --prefix vscode
+      - name: Build the language server
+        run: |
+          cargo install --locked --root "$RUNNER_TEMP/lsp" --git https://github.com/lang198x/lsp --rev 3dd14576990f95084ef3a0be5c2cc820dd32e153 lang198x-lsp
+          echo "LANG198X_LSP=$RUNNER_TEMP/lsp/bin/lang198x-lsp" >> "$GITHUB_ENV"
+      - name: VS Code 1.105.1
+        run: |
+          curl -fsSL --retry 3 https://update.code.visualstudio.com/1.105.1/linux-x64/stable -o vscode.tar.gz
+          echo "32a650f1a111df00354ad9571f57d12268376777677dd5af2162ead921067a89  vscode.tar.gz" | sha256sum -c -
+          tar xzf vscode.tar.gz -C "$RUNNER_TEMP"
+          data="$RUNNER_TEMP/data"
+          export STUDIO198X_PASSED="$RUNNER_TEMP/passed"
+          mkdir -p "$data/User"
+          jq -n --arg asm "$ASM198X" '{"studio198x.assemblerPath": $asm, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
+          timeout 240 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
+            --user-data-dir="$data" --extensions-dir="$RUNNER_TEMP/extensions" \
+            --extensionDevelopmentPath="$PWD/vscode" --extensionTestsPath="$PWD/vscode/test/smoke.js" "$PWD/code-samples"
+          test -s "$STUDIO198X_PASSED"
+          git -C code-samples diff --exit-code
