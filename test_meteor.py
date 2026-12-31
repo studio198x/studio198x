@@ -28,7 +28,7 @@ class ReleaseTests(unittest.TestCase):
         first = meteor.build(self.root, self.output)
         second = meteor.build(self.root, self.output)
         self.assertNotEqual(first, second)
-        for name in ('meteor-storm.tap', 'meteor-storm.debug198x', 'build.json'):
+        for name in ('meteor-storm.tap', 'meteor-storm.sna', 'meteor-storm.debug198x', 'build.json'):
             self.assertEqual((first / name).read_bytes(), (second / name).read_bytes())
         self.assertEqual(meteor.digest(first / 'meteor-storm.tap'), meteor.REFERENCE)
         self.assertNotIn(str(self.root), (first / 'meteor-storm.debug198x').read_text())
@@ -51,6 +51,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(manifest['inputs']['meteor-storm.asm'], meteor.digest(source))
         for name, expected in manifest['outputs'].items():
             self.assertEqual(meteor.digest(changed / name), expected)
+
+    def test_snapshot_holds_what_the_tape_loads(self):
+        made = meteor.build(self.root, self.output)
+        data = (made / 'meteor-storm.sna').read_bytes()
+        self.assertEqual(len(data), 27 + 0xC000)
+        peek = lambda address, length: data[27 + address - 0x4000:][:length]
+        stack = int.from_bytes(data[23:25], 'little')
+        self.assertEqual(peek(stack, 2), b'\x00\x80')
+        blocks, tape = [], (made / 'meteor-storm.tap').read_bytes()
+        while tape:
+            end = 2 + int.from_bytes(tape[:2], 'little')
+            blocks.append(tape[3:end - 1])
+            tape = tape[end:]
+        for header, body in ((blocks[2], blocks[3]), (blocks[4], blocks[5])):
+            self.assertEqual(peek(int.from_bytes(header[13:15], 'little'), len(body)), body)
+        with self.assertRaisesRegex(ValueError, 'does not fit'):
+            meteor.snapshot(b'', (made / 'storm').read_bytes()[:-1])
 
     def test_missing_include(self):
         (self.sample / 'assets.inc').unlink()

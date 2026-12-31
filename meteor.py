@@ -9,6 +9,7 @@ Use asm198x v0.0.123 and build198x 0.15.0 on PATH, or give their paths in
 ASM198X and BUILD198X. The MIT sample stays in
 its own checkout. Keep its licence with redistributed copies. No ROM needed
 for assembly. Use --edited for trusted local changes to the game or artwork.
+Each build has a tape, and a snapshot that starts the same game with no loading.
 Each successful invocation prints a new build directory. Never infer success
 from the existence of an earlier run. Debug paths resolve inside that build.
 """
@@ -37,6 +38,30 @@ FILES = {
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def snapshot(screen, block):
+    """The 48K machine as the loader leaves it, as an SNA file.
+
+    `block` is the game's CODE on tape: a header, then its bytes. Each has a
+    two-byte length and a flag before it, and a checksum after it. The game
+    starts at its first byte.
+    """
+    length, start = (int.from_bytes(block[n:n + 2], 'little') for n in (14, 16))
+    code = block[24:-1]
+    if len(code) != length or start < 0x8000 or start + length > 0x10000:
+        raise ValueError('The game does not fit above the BASIC loader')
+    ram = bytearray(0xC000)
+    ram[:len(screen)] = screen
+    ram[start - 0x4000:start - 0x4000 + length] = code
+    # SNA keeps the program counter on the stack, which here is below the game.
+    stack = 0x7FFE
+    ram[stack - 0x4000:stack - 0x4000 + 2] = start.to_bytes(2, 'little')
+    registers = bytearray(27)
+    registers[0] = 0x3F  # I, as the ROM sets it
+    registers[23:25] = stack.to_bytes(2, 'little')
+    registers[25] = 1  # interrupt mode
+    return bytes(registers + ram)
 
 
 def build(samples, output, edited=False):
@@ -71,6 +96,9 @@ def build(samples, output, edited=False):
         run('asm198x', *flags, '--debug=' + debug, 'meteor-storm.asm', '-o', 'storm')
         tape = work / 'meteor-storm.tap'
         tape.write_bytes(b''.join((work / n).read_bytes() for n in ('meteor.tap', 'screen', 'storm')))
+        memory = work / 'meteor-storm.sna'
+        memory.write_bytes(snapshot((work / 'meteor-storm.scr').read_bytes(),
+                                    (work / 'storm').read_bytes()))
         rows = [json.loads(line) for line in (work / debug).read_text().splitlines()]
         if not rows or rows[0].get('format') != 'debug198x':
             raise ValueError('Missing Debug198x header')
@@ -90,7 +118,7 @@ def build(samples, output, edited=False):
         (work / debug).write_bytes(b''.join((json.dumps(row, sort_keys=True) + '\n').encode()
                                             for row in rows))
         manifest = dict(base_revision=REVISION, inputs=inputs, tools=versions,
-                        outputs={n: digest(work / n) for n in (tape.name, debug)},
+                        outputs={n: digest(work / n) for n in (tape.name, memory.name, debug)},
                         machine='spectrum_issue3_48k', dialect='pasmonext', cpu='z80')
         (work / 'build.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
         target = output / ('build-' + work.name)

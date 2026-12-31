@@ -37,12 +37,17 @@
       {
         "command": "studio198x.build",
         "category": "Studio198x",
-        "title": "Build Tape"
+        "title": "Build"
       },
       {
         "command": "studio198x.run",
         "category": "Studio198x",
         "title": "Run Last Build"
+      },
+      {
+        "command": "studio198x.runTape",
+        "category": "Studio198x",
+        "title": "Run Last Build from Tape"
       },
       {
         "command": "studio198x.restartGame",

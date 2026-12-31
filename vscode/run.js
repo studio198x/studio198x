@@ -8,6 +8,7 @@ const { ASSETS, SOURCES, check } = require('./check')
 
 const SCRIPT = path.join(__dirname, '../meteor.py')
 const TAPE = 'meteor-storm.tap'
+const SNAPSHOT = 'meteor-storm.sna'
 // Where meteor.py looks for the game in a checkout.
 const GAME = 'sinclair-zx-spectrum/assembly/meteor-storm/checkpoints/loading-screen'
 
@@ -20,12 +21,15 @@ function identify (folder, text = () => undefined) {
   }))
 }
 
-/** Read a finished build. Its tape must be the one that it says it made. */
+/** Read a finished build. Its tape and snapshot must be the ones that it says it made. */
 function readBuild (folder) {
   const { inputs, outputs } = JSON.parse(fs.readFileSync(path.join(folder, 'build.json'), 'utf8'))
-  const tape = path.join(folder, TAPE)
-  if (digest(fs.readFileSync(tape)) !== outputs[TAPE]) throw new Error(`${tape} changed after it was built. Build again.`)
-  return { folder, tape, inputs, id: outputs[TAPE].slice(0, 8) }
+  const [tape, snapshot] = [TAPE, SNAPSHOT].map(name => {
+    const file = path.join(folder, name)
+    if (digest(fs.readFileSync(file)) !== outputs[name]) throw new Error(`${file} changed after it was built. Build again.`)
+    return file
+  })
+  return { folder, tape, snapshot, inputs, id: outputs[TAPE].slice(0, 8) }
 }
 
 /** Whether a build was made from exactly these sources. */
@@ -88,14 +92,17 @@ async function build ({ tools, folder, output, text = () => undefined, signal, l
   }
 }
 
-/** One emulator, running one build. */
+/**
+ * One emulator, running one build. The game starts in memory, or loads from its
+ * tape with `fromTape`.
+ */
 class Game {
-  constructor (emulator, build, { rom, extra = [], log = () => {}, onExit = () => {} } = {}) {
+  constructor (emulator, build, { rom, fromTape = false, extra = [], log = () => {}, onExit = () => {} } = {}) {
     readBuild(build.folder)
     this.build = build
     this.wasStopped = false
     const args = ['--machine', 'spectrum_issue3_48k', ...(rom ? ['--rom', rom] : []),
-      '--tape', build.tape, '--autoload-tape', ...extra]
+      ...(fromTape ? ['--tape', build.tape, '--autoload-tape', '--turbo-tape'] : ['--snapshot', build.snapshot]), ...extra]
     log(`> ${[emulator, ...args].map(arg => /\s/.test(arg) ? JSON.stringify(arg) : arg).join(' ')}\n`)
     let last = ''
     this.child = spawn(emulator, args, { cwd: build.folder, stdio: ['ignore', 'pipe', 'pipe'] })
