@@ -46,6 +46,11 @@ jobs:
         run: |
           cargo install --locked --root "$RUNNER_TEMP/lsp" --git https://github.com/lang198x/lsp --rev f038c2fb5b59761d9be0686efdb814a1052fcf29 lang198x-lsp
           echo "LANG198X_LSP=$RUNNER_TEMP/lsp/bin/lang198x-lsp" >> "$GITHUB_ENV"
+      - name: Build the debug adapter
+        run: |
+          cargo install --locked --root "$RUNNER_TEMP/dap" --git https://github.com/debug198x/dap --rev 4a67911038fc5af57346b37f8a22e937a1e8dc80 debug198x-dap
+          head -c 16384 /dev/zero > "$RUNNER_TEMP/blank.rom"
+          echo "STUDIO198X_BLANK_ROM=$RUNNER_TEMP/blank.rom" >> "$GITHUB_ENV"
       - name: VS Code 1.105.1
         run: |
           curl -fsSL --retry 3 https://update.code.visualstudio.com/1.105.1/linux-x64/stable -o vscode.tar.gz
@@ -57,8 +62,8 @@ jobs:
           export STUDIO198X_EMULATOR="$RUNNER_TEMP/stand-in-emulator"
           printf '#!/bin/bash\nwhile sleep 1; do :; done\n' > "$STUDIO198X_EMULATOR"
           chmod +x "$STUDIO198X_EMULATOR"
-          jq -n --arg asm "$ASM198X" --arg build "$BUILD198X" --arg emu "$STUDIO198X_EMULATOR" '{"studio198x.assemblerPath": $asm, "studio198x.buildToolPath": $build, "studio198x.emulatorPath": $emu, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
-          timeout 240 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
+          jq -n --arg asm "$ASM198X" --arg build "$BUILD198X" --arg emu "$STUDIO198X_EMULATOR" --arg dap "$RUNNER_TEMP/dap/bin/debug198x-dap" '{"studio198x.debugAdapterPath": $dap, "studio198x.assemblerPath": $asm, "studio198x.buildToolPath": $build, "studio198x.emulatorPath": $emu, "studio198x.languageServerPath": "/nowhere/lang198x-lsp"}' > "$data/User/settings.json"
+          timeout 360 xvfb-run -a "$RUNNER_TEMP/VSCode-linux-x64/code" --disable-gpu --no-sandbox --disable-updates --skip-welcome \
             --user-data-dir="$data" --extensions-dir="$RUNNER_TEMP/extensions" \
             --extensionDevelopmentPath="$PWD/vscode" --extensionTestsPath="$PWD/vscode/test/smoke.js" "$PWD/code-samples"
           test -s "$STUDIO198X_PASSED"

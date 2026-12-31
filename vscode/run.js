@@ -9,6 +9,8 @@ const { ASSETS, SOURCES, check } = require('./check')
 const SCRIPT = path.join(__dirname, '../meteor.py')
 const TAPE = 'meteor-storm.tap'
 const SNAPSHOT = 'meteor-storm.sna'
+const SYMBOLS = 'meteor-storm.debug198x'
+const MACHINE = 'spectrum_issue3_48k'
 // Where meteor.py looks for the game in a checkout.
 const GAME = 'sinclair-zx-spectrum/assembly/meteor-storm/checkpoints/loading-screen'
 
@@ -21,15 +23,15 @@ function identify (folder, text = () => undefined) {
   }))
 }
 
-/** Read a finished build. Its tape and snapshot must be the ones that it says it made. */
+/** Read a finished build. Its files must be the ones that it says it made. */
 function readBuild (folder) {
   const { inputs, outputs } = JSON.parse(fs.readFileSync(path.join(folder, 'build.json'), 'utf8'))
-  const [tape, snapshot] = [TAPE, SNAPSHOT].map(name => {
+  const [tape, snapshot, symbols] = [TAPE, SNAPSHOT, SYMBOLS].map(name => {
     const file = path.join(folder, name)
     if (digest(fs.readFileSync(file)) !== outputs[name]) throw new Error(`${file} changed after it was built. Build again.`)
     return file
   })
-  return { folder, tape, snapshot, inputs, id: outputs[TAPE].slice(0, 8) }
+  return { folder, tape, snapshot, symbols, inputs, id: outputs[TAPE].slice(0, 8) }
 }
 
 /** Whether a build was made from exactly these sources. */
@@ -101,7 +103,7 @@ class Game {
     readBuild(build.folder)
     this.build = build
     this.wasStopped = false
-    const args = ['--machine', 'spectrum_issue3_48k', ...(rom ? ['--rom', rom] : []),
+    const args = ['--machine', MACHINE, ...(rom ? ['--rom', rom] : []),
       ...(fromTape ? ['--tape', build.tape, '--autoload-tape', '--turbo-tape'] : ['--snapshot', build.snapshot]), ...extra]
     log(`> ${[emulator, ...args].map(arg => /\s/.test(arg) ? JSON.stringify(arg) : arg).join(' ')}\n`)
     let last = ''
@@ -136,4 +138,25 @@ class Game {
   }
 }
 
-module.exports = { Game, build, identify, isCurrent, readBuild }
+/**
+ * What debug198x-dap needs to debug a build. It launches the game, then holds O
+ * or P for `steer`, such as P18 for 18 frames of P. These are the same moves as
+ * in collision.py, so both see the same game.
+ */
+function debugSettings (build, { emulator, rom, sourceRoot, steer = '' }) {
+  const { snapshot, symbols } = readBuild(build.folder)
+  const move = /^([OP])([1-9]\d{0,2})$/i.exec(steer)
+  if (steer && !move) throw new Error('Steer with O or P and a number of frames, such as P18.')
+  return {
+    emulator,
+    machine: MACHINE,
+    ...(rom ? { rom } : {}),
+    snapshot,
+    symbols,
+    sourceRoot,
+    values: ['ship_x', 'hull', 'score:word'],
+    play: [{ wait: 60 }, { key: 'Space', frames: 6 }, ...(move ? [{ key: move[1].toUpperCase(), frames: Number(move[2]) }] : [])]
+  }
+}
+
+module.exports = { Game, build, debugSettings, identify, isCurrent, readBuild }

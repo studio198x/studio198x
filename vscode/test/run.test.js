@@ -6,7 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
 const { findTool } = require('../check')
-const { Game, build, identify, isCurrent } = require('../run')
+const { Game, build, identify, isCurrent, debugSettings } = require('../run')
 
 const game = path.join(process.env.CODE_SAMPLES_PATH ?? path.join(__dirname, '../../code-samples'),
   'sinclair-zx-spectrum/assembly/meteor-storm/checkpoints/loading-screen')
@@ -115,9 +115,22 @@ test('a failure to start says why', async t => {
 })
 
 test('a build that has changed since it was made is not run', async t => {
-  for (const file of ['tape', 'snapshot']) {
+  for (const file of ['tape', 'snapshot', 'symbols']) {
     const { build: made } = await make(temporary(t))
     fs.appendFileSync(made[file], 'x')
     assert.throws(() => new Game('/nowhere/emulator', made), /changed after it was built/)
   }
+})
+
+test('the debugger gets one build, and the moves that were asked for', async t => {
+  const { build: made } = await make(temporary(t))
+  const settings = debugSettings(made, { emulator: '/emulator', sourceRoot: '/game', steer: 'p18' })
+  assert.deepEqual([settings.snapshot, settings.symbols], [made.snapshot, made.symbols])
+  assert.deepEqual(settings.play, [{ wait: 60 }, { key: 'Space', frames: 6 }, { key: 'P', frames: 18 }])
+  assert(!('rom' in settings))
+  assert.equal(debugSettings(made, { rom: '/48.rom' }).rom, '/48.rom')
+  assert.equal(debugSettings(made, {}).play.length, 2)
+  for (const steer of ['Q18', 'P0', 'P', '18']) assert.throws(() => debugSettings(made, { steer }), /such as P18/)
+  fs.appendFileSync(made.symbols, 'x')
+  assert.throws(() => debugSettings(made, {}), /changed after it was built/)
 })
