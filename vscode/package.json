@@ -70,6 +70,9 @@
         "title": "Restart Language Server"
       }
     ],
+    "configurationDefaults": {
+      "[studio198x-z80]": { "debug.saveBeforeStart": "none" }
+    },
     "languages": [
       {
         "id": "studio198x-z80",
