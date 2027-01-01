@@ -40,3 +40,33 @@ For #5, supply a lawfully held 48K ROM locally and use the printed build directo
     emu198x-spectrum --machine spectrum_issue3_48k --rom /path/to/spectrum.rom --tape /path/to/build/meteor-storm.tap --autoload-tape --headless --frames 300
 
 Emulator agreement alone cannot establish hardware accuracy.
+
+## Clean-checkout walkthrough · 1 January 2027
+
+Install the pinned tools in the [VS Code setup guide](vscode/README.md), including your own 48K Spectrum ROM. Clone the sample revision printed by `python3 meteor.py --help`. Open that checkout with the Studio198x extension and choose **Open Meteor Storm**. The game opens with its companion assets beside it.
+
+At `advance_meteors_absolute`, predict what happens when the ship and meteor are 16 pixels apart. The original `cp 16` sets carry only below 16. Replace it with `cp 18`. To practise recovering from a mistake, also change `meteor_contact` to `meteor_contcat` on the jump at line 396. **Check with Asm198x** reports the undefined symbol in Problems. Correct the label, then choose **Build** and **Run Last Build**. Launch with Space. Use **Stop Game** when you are ready to inspect the rule.
+
+Set a breakpoint on line 392 and choose **Debug Last Build** with `P18`. Continue to the stop with `a` equal to 16. Step over the compare and the conditional jump. Check `ship_x` and `hull`, then step through the hit branch. Stop debugging, restore `cp 16`, and build again to return to the original rule.
+
+From a terminal, build the original before editing. Repeat the first command with `--edited` after each edit or correction. Use the path printed by each successful build in the following commands.
+
+```sh
+python3 meteor.py code-samples out
+python3 meteor.py code-samples out --edited
+emu198x-spectrum --machine spectrum_issue3_48k --snapshot out/build-NAME/meteor-storm.sna
+python3 collision.py out/build-NAME --steer P18 --json
+```
+
+### What the runs showed
+
+The macOS arm64 terminal run used Asm198x 0.0.123, Build198x 0.15.0 and Emu198x 0.78.0. The clean checkout produced tape `31420966`. The typo failed with `meteor-storm.asm:396:1: error: Symbol 'meteor_contcat' is undefined`. The corrected `cp 18` build produced tape `9dde9639`. Python passed 12 tests and the extension's Node suite passed 15.
+
+Browser Asm198x 0.4.129 and native Asm198x 0.0.123 produced identical 11,757-byte game payloads for each source revision. The original payload's SHA-256 starts with `63c02176`. The `cp 18` payload begins with `367f3285`. Both map the check to line 392 at `$82CE`. The browser and Studio start from different machine states. The browser injects the program and waits 35 frames before Space. Studio opens the SNA and waits 60 frames. The input recordings and contact positions therefore differ.
+
+| Run | Inputs | Ship and meteor at the check | Original → edited |
+| --- | --- | --- | --- |
+| Browser [collision comparison](https://github.com/code198x/website/pull/1666) | Space for 5 frames, P for 84 | Ship X 196, meteor X 213 and Y 156, A 17 | Carry 0 → 1, hull 1 → 0 |
+| Studio terminal | Space for 6 frames, P for 18 | Ship X 130, meteor X 114 and Y 154, A 16 | Branch target `$8312` → `$82D3`, hull 1 → 0 |
+
+The carry decision changes when the CPU executes the compare. The conditional jump then takes a different path. The observations cover the browser's desktop and touch profiles and the macOS terminal. The [Linux CI smoke](.github/workflows/vscode.yml) drives the VS Code extension with an emulator stand-in for play and the real emulator with a blank ROM for debug. A separate VS Code run with a real ROM and a keyboard walkthrough still need evidence before [the developer preview](https://github.com/studio198x/studio198x/issues/7) is ready. Hardware validation remains open.
